@@ -76,18 +76,6 @@ interface ChartRow {
   rentabilidad: number | null;
 }
 
-function toChartData(meses: MesRentabilidad[]): ChartRow[] {
-  const byMonth = new Map(meses.map((m) => [m.MES_NUM, m]));
-  return MESES_CORTOS.map((label, i) => {
-    const m = byMonth.get(i + 1);
-    return {
-      mes: label,
-      // Recharts trabaja con porcentaje (0..100); null = mes sin datos (sin barra).
-      rentabilidad: m ? m.RENTABILIDAD * 100 : null,
-    };
-  });
-}
-
 interface Props {
   initialYear: number;
   minYear: number;
@@ -175,7 +163,15 @@ export function RentabilidadView({ initialYear, minYear, maxYear }: Props) {
     }
   }
 
-  const chartData = meses ? toChartData(meses) : [];
+  // Meses del más reciente al más viejo (Dic → Ene si el año está completo).
+  // Se usa tanto para el gráfico como para la tabla de detalle, así ambos
+  // comparten el mismo orden de columnas.
+  const mesesDesc = meses ? [...meses].sort((a, b) => b.MES_NUM - a.MES_NUM) : [];
+  const chartData: ChartRow[] = mesesDesc.map((m) => ({
+    mes: MESES_CORTOS[m.MES_NUM - 1],
+    // Recharts trabaja con porcentaje (0..100).
+    rentabilidad: m.RENTABILIDAD * 100,
+  }));
   const hasData = !loading && !error && meses && meses.length > 0;
   const isEmpty = !loading && !error && meses && meses.length === 0;
 
@@ -296,37 +292,54 @@ export function RentabilidadView({ initialYear, minYear, maxYear }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Mes</TableHead>
-                  <TableHead className="text-right">Rentabilidad</TableHead>
-                  <TableHead className="text-right">Power BI</TableHead>
+                  <TableHead className="bg-card sticky left-0">Mes</TableHead>
+                  {mesesDesc.map((m) => (
+                    <TableHead key={m.MES} className="text-right">
+                      {MESES_CORTOS[m.MES_NUM - 1]}
+                    </TableHead>
+                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {meses!.map((m) => (
-                  <TableRow key={m.MES}>
-                    <TableCell className="font-medium">
-                      {MESES_CORTOS[m.MES_NUM - 1]} {m.ANIO}
-                    </TableCell>
-                    <TableCell className="text-right font-mono">
+                <TableRow>
+                  <TableCell className="bg-card sticky left-0 font-medium">
+                    Rentabilidad
+                  </TableCell>
+                  {mesesDesc.map((m) => (
+                    <TableCell
+                      key={m.MES}
+                      className="text-right font-mono whitespace-nowrap"
+                    >
                       {fmtPct(m.RENTABILIDAD)}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={updating !== null}
-                        onClick={() => actualizarMes(m)}
-                      >
-                        {updating === m.MES_NUM ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Upload className="h-4 w-4" />
-                        )}
-                        Reescribir
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                  ))}
+                </TableRow>
+                <TableRow>
+                  <TableCell className="bg-card sticky left-0 font-medium">
+                    Power BI
+                  </TableCell>
+                  {mesesDesc.map((m) => {
+                    const etiqueta = `${MESES_CORTOS[m.MES_NUM - 1]} ${m.ANIO}`;
+                    return (
+                      <TableCell key={m.MES} className="text-right">
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={updating !== null}
+                          onClick={() => actualizarMes(m)}
+                          aria-label={`Reescribir ${etiqueta} en Power BI`}
+                          title={`Reescribir ${etiqueta} en Power BI`}
+                        >
+                          {updating === m.MES_NUM ? (
+                            <Loader2 className="animate-spin" />
+                          ) : (
+                            <Upload />
+                          )}
+                        </Button>
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
               </TableBody>
             </Table>
           </CardContent>
